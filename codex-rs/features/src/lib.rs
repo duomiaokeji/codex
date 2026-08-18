@@ -264,6 +264,8 @@ pub enum Feature {
     DefaultModeRequestUserInput,
     /// Removed compatibility flag for model-enabled async user messaging.
     SendAsyncMessage,
+    /// Make request_user_input blocking (wait indefinitely) in every mode.
+    RequestUserInputBlocking,
     /// Enable automatic review for approval prompts.
     GuardianApproval,
     /// Reuse encrypted parent compaction when restarting Guardian review sessions.
@@ -1356,6 +1358,12 @@ pub const FEATURES: &[FeatureSpec] = &[
         id: Feature::SendAsyncMessage,
         key: "send_async_message",
         stage: Stage::Removed,
+        default_enabled: false,
+    },
+    FeatureSpec {
+        id: Feature::RequestUserInputBlocking,
+        key: "request_user_input_blocking",
+        stage: Stage::UnderDevelopment,
         default_enabled: false,
     },
     FeatureSpec {
