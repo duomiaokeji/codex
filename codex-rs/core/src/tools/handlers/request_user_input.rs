@@ -19,6 +19,9 @@ use codex_tools::ToolSpec;
 
 pub struct RequestUserInputHandler {
     pub available_modes: Vec<ModeKind>,
+    /// When true, requests block in every mode instead of auto-resolving
+    /// outside Plan mode.
+    pub force_blocking: bool,
 }
 
 impl ToolExecutor<ToolInvocation> for RequestUserInputHandler {
@@ -73,7 +76,7 @@ impl RequestUserInputHandler {
             .map_err(FunctionCallError::RespondToModel)?;
         let args = RequestUserInputArgs {
             questions: args.questions,
-            is_blocking: mode == ModeKind::Plan,
+            is_blocking: mode == ModeKind::Plan || self.force_blocking,
             auto_resolution_ms: None,
         };
         let response = session
