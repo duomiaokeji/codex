@@ -31,6 +31,7 @@ async fn multi_agent_v2_request_user_input_rejects_subagent_threads() {
 
     let result = RequestUserInputHandler {
         available_modes: Vec::new(),
+        force_blocking: false,
     }
     .handle(ToolInvocation {
         session: Arc::new(session),
@@ -86,6 +87,7 @@ async fn request_user_input_sets_non_blocking_outside_plan_mode() {
         async move {
             RequestUserInputHandler {
                 available_modes: vec![ModeKind::Default],
+                force_blocking: false,
             }
             .handle(ToolInvocation {
                 session,
@@ -144,6 +146,75 @@ async fn request_user_input_sets_non_blocking_outside_plan_mode() {
 }
 
 #[tokio::test]
+async fn request_user_input_force_blocking_sets_blocking_outside_plan_mode() {
+    let (session, turn, events) = make_session_and_context_with_rx().await;
+    *session.active_turn.lock().await = Some(ActiveTurn::default());
+
+    let request = tokio::spawn({
+        let session = Arc::clone(&session);
+        let turn = Arc::clone(&turn);
+        async move {
+            RequestUserInputHandler {
+                available_modes: vec![ModeKind::Default],
+                force_blocking: true,
+            }
+            .handle(ToolInvocation {
+                session,
+                step_context: StepContext::for_test(Arc::clone(&turn)),
+                turn,
+                cancellation_token: tokio_util::sync::CancellationToken::new(),
+                tracker: Arc::new(Mutex::new(TurnDiffTracker::default())),
+                call_id: "call-1".to_string(),
+                tool_name: codex_tools::ToolName::plain(REQUEST_USER_INPUT_TOOL_NAME),
+                source: crate::tools::context::ToolCallSource::Direct,
+                payload: ToolPayload::Function {
+                    arguments: json!({
+                        "questions": [{
+                            "header": "Hdr",
+                            "question": "Pick one",
+                            "id": "pick_one",
+                            "options": [
+                                {
+                                    "label": "A",
+                                    "description": "A"
+                                },
+                                {
+                                    "label": "B",
+                                    "description": "B"
+                                }
+                            ]
+                        }]
+                    })
+                    .to_string(),
+                },
+            })
+            .await
+        }
+    });
+
+    let event = events.recv().await.expect("request_user_input event");
+    let EventMsg::RequestUserInput(request_event) = event.msg else {
+        panic!("expected request_user_input event");
+    };
+    assert_eq!(request_event.call_id, "call-1");
+    assert!(request_event.is_blocking);
+
+    session
+        .notify_user_input_response(
+            &request_event.turn_id,
+            RequestUserInputResponse {
+                answers: HashMap::new(),
+            },
+        )
+        .await;
+
+    request
+        .await
+        .expect("request_user_input handler task should finish")
+        .expect("request_user_input handler should succeed");
+}
+
+#[tokio::test]
 async fn request_user_input_sets_blocking_from_turn_mode() {
     let (session, mut turn, events) = make_session_and_context_with_rx().await;
     Arc::get_mut(&mut turn)
@@ -157,6 +228,7 @@ async fn request_user_input_sets_blocking_from_turn_mode() {
         async move {
             RequestUserInputHandler {
                 available_modes: vec![ModeKind::Plan],
+                force_blocking: false,
             }
             .handle(ToolInvocation {
                 session,
